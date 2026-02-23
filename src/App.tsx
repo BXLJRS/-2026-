@@ -38,13 +38,13 @@ const AnalogClock = ({ targetMinutes }: AnalogClockProps) => {
     : null;
 
   return (
-    <div className="relative w-64 h-64 rounded-full border-[12px] border-purple-100 bg-white shadow-inner flex items-center justify-center">
+    <div className="relative w-56 h-56 rounded-full border-[10px] border-gray-100 bg-white shadow-inner flex items-center justify-center">
       {/* Clock Face Marks */}
       {[...Array(12)].map((_, i) => (
         <div
           key={i}
-          className="absolute w-1.5 h-4 bg-gray-200"
-          style={{ transform: `rotate(${i * 30}deg) translateY(-104px)` }}
+          className="absolute w-1 h-3 bg-gray-200"
+          style={{ transform: `rotate(${i * 30}deg) translateY(-90px)` }}
         />
       ))}
       
@@ -53,13 +53,13 @@ const AnalogClock = ({ targetMinutes }: AnalogClockProps) => {
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="absolute w-1.5 h-28 bg-red-400 origin-bottom rounded-full z-10"
+          className="absolute w-1 h-24 bg-red-400 origin-bottom rounded-full z-10"
           style={{ 
             top: '50%',
             left: '50%',
-            height: '112px',
-            marginTop: '-112px',
-            marginLeft: '-0.75px',
+            height: '96px',
+            marginTop: '-96px',
+            marginLeft: '-0.5px',
             transform: `rotate(${targetDeg}deg)` 
           }}
         />
@@ -68,39 +68,39 @@ const AnalogClock = ({ targetMinutes }: AnalogClockProps) => {
       {/* Hands */}
       {/* Hour Hand */}
       <div 
-        className="absolute w-2.5 h-16 bg-[#622D8B] origin-bottom rounded-full shadow-sm z-20" 
+        className="absolute w-2 h-14 bg-gray-800 origin-bottom rounded-full shadow-sm z-20" 
         style={{ 
           top: '50%',
           left: '50%',
-          marginTop: '-64px',
-          marginLeft: '-1.25px',
+          marginTop: '-56px',
+          marginLeft: '-1px',
           transform: `rotate(${hourDeg}deg)` 
         }} 
       />
       {/* Minute Hand */}
       <div 
-        className="absolute w-2 h-24 bg-[#8B6BAF] origin-bottom rounded-full shadow-sm z-10" 
+        className="absolute w-1.5 h-20 bg-gray-600 origin-bottom rounded-full shadow-sm z-10" 
         style={{ 
           top: '50%',
           left: '50%',
-          marginTop: '-96px',
-          marginLeft: '-1px',
+          marginTop: '-80px',
+          marginLeft: '-0.75px',
           transform: `rotate(${minDeg}deg)` 
         }} 
       />
       {/* Second Hand */}
       <div 
-        className="absolute w-1 h-28 bg-[#D9E99B] origin-bottom rounded-full z-30" 
+        className="absolute w-0.5 h-24 bg-red-500 origin-bottom rounded-full z-30" 
         style={{ 
           top: '50%',
           left: '50%',
-          marginTop: '-112px',
-          marginLeft: '-0.5px',
+          marginTop: '-96px',
+          marginLeft: '-0.25px',
           transform: `rotate(${secDeg}deg)` 
         }} 
       />
       {/* Center Dot */}
-      <div className="absolute w-5 h-5 bg-[#622D8B] rounded-full z-40 border-4 border-white shadow-md" />
+      <div className="absolute w-4 h-4 bg-gray-800 rounded-full z-40 border-2 border-white shadow-md" />
     </div>
   );
 };
@@ -117,19 +117,31 @@ export default function App() {
   const [isTtsPlaying, setIsTtsPlaying] = useState(false);
   const [showFinished, setShowFinished] = useState(false);
 
+  // Customization State
+  const [cardHeight, setCardHeight] = useState(100);
+  const [cardFontSize, setCardFontSize] = useState(24);
+  const [interviewees, setInterviewees] = useState<Interviewee[]>(INTERVIEWEES);
+
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
   useEffect(() => {
-    const saved = localStorage.getItem('jinair_announcements');
-    if (saved) setAnnouncements(JSON.parse(saved));
+    const savedAnnouncements = localStorage.getItem('jinair_announcements');
+    if (savedAnnouncements) setAnnouncements(JSON.parse(savedAnnouncements));
+    
+    const savedInterviewees = localStorage.getItem('jinair_interviewees');
+    if (savedInterviewees) setInterviewees(JSON.parse(savedInterviewees));
   }, []);
 
   useEffect(() => {
     localStorage.setItem('jinair_announcements', JSON.stringify(announcements));
   }, [announcements]);
+
+  useEffect(() => {
+    localStorage.setItem('jinair_interviewees', JSON.stringify(interviewees));
+  }, [interviewees]);
 
   useEffect(() => {
     if (timeLeft === null || timeLeft <= 0) {
@@ -171,11 +183,15 @@ export default function App() {
   };
 
   const filteredInterviewees = useMemo(() => {
-    return INTERVIEWEES.filter(i => i.date === selectedDate && i.time === selectedTime);
-  }, [selectedDate, selectedTime]);
+    return interviewees.filter(i => i.date === selectedDate && i.time === selectedTime);
+  }, [selectedDate, selectedTime, interviewees]);
 
   const getInterviewee = (group: string, order: string) => {
     return filteredInterviewees.find(i => i.group === group && i.order === order);
+  };
+
+  const updateIntervieweeName = (id: string, newName: string) => {
+    setInterviewees(prev => prev.map(i => i.id === id ? { ...i, name: newName } : i));
   };
 
   const addAnnouncement = () => {
@@ -195,38 +211,57 @@ export default function App() {
 
   const playAllTTS = () => {
     if (announcements.length === 0) return;
+    
     if (isTtsPlaying) {
       window.speechSynthesis.cancel();
       setIsTtsPlaying(false);
       return;
     }
+
     window.speechSynthesis.cancel();
     setIsTtsPlaying(true);
-    const utterances = announcements.map((a, index) => {
-      const utterance = new SpeechSynthesisUtterance(a.text);
+
+    let currentIndex = 0;
+
+    const speakNext = () => {
+      if (currentIndex >= announcements.length) {
+        setIsTtsPlaying(false);
+        return;
+      }
+
+      const utterance = new SpeechSynthesisUtterance(announcements[currentIndex].text);
       utterance.lang = 'ko-KR';
       utterance.rate = 0.9;
-      if (index === announcements.length - 1) {
-        utterance.onend = () => setIsTtsPlaying(false);
-      }
-      return utterance;
-    });
-    utterances.forEach(u => window.speechSynthesis.speak(u));
+      
+      utterance.onend = () => {
+        currentIndex++;
+        speakNext();
+      };
+
+      utterance.onerror = () => {
+        setIsTtsPlaying(false);
+      };
+
+      window.speechSynthesis.speak(utterance);
+    };
+
+    speakNext();
   };
 
   const dates = ['02/25', '02/26'];
-  const times = Array.from(new Set(INTERVIEWEES.filter(i => i.date === selectedDate).map(i => i.time))).sort();
+  const times = Array.from(new Set(interviewees.filter(i => i.date === selectedDate).map(i => i.time))).sort();
 
   return (
-    <div className="min-h-screen bg-[#f5f5f5] font-sans text-[#1a1a1a] flex flex-col">
-      {/* Header Section */}
-      <header className="bg-white px-12 py-12 flex items-center justify-between border-b border-gray-200">
-        <div className="flex flex-col gap-4">
+    <div className="min-h-screen bg-[#f8f9fa] font-sans text-[#1a1a1a] flex flex-col">
+      {/* Header */}
+      <header className="bg-white border-b border-gray-100 px-16 py-10 flex items-center justify-between shadow-sm z-10">
+        <div className="flex flex-col gap-6">
           <h1 className="text-6xl font-black tracking-tight text-gray-900 leading-tight">
-            2026년 상반기 신입 객실승무원 채용 1차 면접
+            2026년 상반기 신입 객실승무원 채용<br />
+            <span className="text-gray-400">1차 면접 대기 현황</span>
           </h1>
           <div className="flex items-center gap-6">
-            <div className="flex gap-3">
+            <div className="flex bg-gray-50 p-1.5 rounded-2xl border border-gray-100">
               {dates.map(date => (
                 <button
                   key={date}
@@ -234,26 +269,26 @@ export default function App() {
                     setSelectedDate(date);
                     setSelectedTime('09:20');
                   }}
-                  className={`px-8 py-3 rounded-2xl font-black text-xl transition-all ${
+                  className={`px-10 py-3 rounded-xl font-bold transition-all text-xl ${
                     selectedDate === date 
-                    ? 'bg-gray-900 text-white shadow-xl' 
-                    : 'bg-gray-100 text-gray-400 hover:bg-gray-200'
+                    ? 'bg-white text-gray-900 shadow-md' 
+                    : 'text-gray-400 hover:text-gray-600'
                   }`}
                 >
                   {date}
                 </button>
               ))}
             </div>
-            <div className="w-px h-8 bg-gray-200" />
-            <div className="flex gap-3 overflow-x-auto no-scrollbar">
+            <div className="w-px h-10 bg-gray-200" />
+            <div className="flex gap-3 overflow-x-auto no-scrollbar max-w-3xl">
               {times.map(time => (
                 <button
                   key={time}
                   onClick={() => setSelectedTime(time)}
-                  className={`px-6 py-3 rounded-2xl font-black text-lg transition-all whitespace-nowrap ${
+                  className={`px-6 py-3 rounded-xl font-bold transition-all whitespace-nowrap text-xl ${
                     selectedTime === time 
-                    ? 'bg-gray-900 text-white shadow-xl' 
-                    : 'bg-gray-100 text-gray-400 hover:bg-gray-200'
+                    ? 'bg-gray-900 text-white shadow-lg scale-105' 
+                    : 'bg-white text-gray-400 border border-gray-100 hover:bg-gray-50'
                   }`}
                 >
                   {time}
@@ -264,42 +299,41 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-12">
-          {/* Unified Time Module */}
-          <div className="flex items-center gap-10 bg-white p-8 rounded-[3rem] border border-gray-100 shadow-sm">
+          {/* Analog Clock & Times */}
+          <div className="flex flex-col items-center gap-4">
             <AnalogClock targetMinutes={timeLeft !== null ? Math.ceil(timeLeft / 60) : null} />
-            
-            <div className="flex flex-col gap-8">
-              <div className="flex flex-col items-center">
-                <div className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Current Time</div>
-                <div className="text-5xl font-mono font-black text-gray-900">{formatDigitalTime(currentTime)}</div>
-                {endTime && (
-                  <div className="mt-3 px-4 py-1 bg-red-50 rounded-full text-red-500 font-mono font-bold text-sm">
-                    Target: {formatDigitalTime(endTime)}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center gap-3">
-                  <input
-                    type="number"
-                    placeholder="Min"
-                    value={stopwatchInput}
-                    onChange={(e) => setStopwatchInput(e.target.value)}
-                    className="w-24 bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-2xl font-black focus:outline-none focus:ring-2 focus:ring-gray-900"
-                  />
-                  <button
-                    onClick={startStopwatch}
-                    className="bg-gray-900 text-white font-black text-lg px-6 py-3 rounded-2xl hover:bg-black transition-all shadow-lg active:scale-95"
-                  >
-                    시작
-                  </button>
+            <div className="flex flex-col items-center">
+              <div className="text-2xl font-mono font-black text-gray-900">{formatDigitalTime(currentTime)}</div>
+              {endTime && (
+                <div className="text-red-500 font-mono font-bold text-lg">
+                  종료: {formatDigitalTime(endTime)}
                 </div>
-                <div className="bg-gray-100 px-8 py-4 rounded-3xl text-center border border-gray-200">
-                  <div className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">Countdown</div>
-                  <div className={`text-5xl font-mono font-black ${timeLeft !== null && timeLeft < 60 ? 'text-red-500 animate-pulse' : 'text-gray-900'}`}>
-                    {timeLeft !== null ? formatTime(timeLeft) : '00:00'}
-                  </div>
+              )}
+            </div>
+          </div>
+
+          {/* Controls & Countdown */}
+          <div className="flex flex-col gap-4 bg-gray-50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner min-w-[300px]">
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center gap-3">
+                <input
+                  type="number"
+                  placeholder="분"
+                  value={stopwatchInput}
+                  onChange={(e) => setStopwatchInput(e.target.value)}
+                  className="w-24 bg-white border border-gray-200 rounded-2xl px-4 py-3 text-2xl font-bold focus:outline-none focus:ring-2 focus:ring-gray-900 transition-all"
+                />
+                <button
+                  onClick={startStopwatch}
+                  className="flex-1 bg-gray-900 text-white font-bold text-xl px-6 py-3 rounded-2xl hover:bg-black transition-all active:scale-95 shadow-lg"
+                >
+                  시작
+                </button>
+              </div>
+              <div className="bg-white px-8 py-5 rounded-3xl text-center border border-gray-100 shadow-sm">
+                <div className="text-xs text-gray-400 font-black uppercase tracking-widest mb-1">남은 시간</div>
+                <div className={`text-6xl font-mono font-black ${timeLeft !== null && timeLeft < 60 ? 'text-red-500 animate-pulse' : 'text-gray-900'}`}>
+                  {timeLeft !== null ? formatTime(timeLeft) : '00:00'}
                 </div>
               </div>
             </div>
@@ -308,7 +342,45 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 p-16 relative">
+      <main className="flex-1 p-12 relative overflow-x-auto">
+        {/* Layout Customization Controls */}
+        <div className="max-w-7xl mx-auto mb-10 bg-white p-6 rounded-3xl border border-gray-100 shadow-sm flex items-center gap-12">
+          <div className="flex items-center gap-4 flex-1">
+            <span className="text-sm font-black text-gray-400 uppercase tracking-widest whitespace-nowrap">테이블 높이</span>
+            <input 
+              type="range" 
+              min="60" 
+              max="200" 
+              value={cardHeight} 
+              onChange={(e) => setCardHeight(parseInt(e.target.value))}
+              className="flex-1 h-2 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-gray-900"
+            />
+            <span className="text-lg font-mono font-bold text-gray-900 w-12">{cardHeight}px</span>
+          </div>
+          <div className="w-px h-8 bg-gray-100" />
+          <div className="flex items-center gap-4 flex-1">
+            <span className="text-sm font-black text-gray-400 uppercase tracking-widest whitespace-nowrap">글씨 크기</span>
+            <input 
+              type="range" 
+              min="12" 
+              max="64" 
+              value={cardFontSize} 
+              onChange={(e) => setCardFontSize(parseInt(e.target.value))}
+              className="flex-1 h-2 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-gray-900"
+            />
+            <span className="text-lg font-mono font-bold text-gray-900 w-12">{cardFontSize}px</span>
+          </div>
+          <button 
+            onClick={() => {
+              setCardHeight(100);
+              setCardFontSize(24);
+            }}
+            className="text-xs font-black text-gray-400 hover:text-gray-900 transition-colors uppercase tracking-widest"
+          >
+            초기화
+          </button>
+        </div>
+
         <AnimatePresence>
           {showFinished && (
             <motion.div
@@ -318,19 +390,19 @@ export default function App() {
               className="absolute inset-0 z-50 flex items-center justify-center bg-white/95 backdrop-blur-md"
             >
               <motion.div
-                initial={{ scale: 0.9, y: 20 }}
-                animate={{ scale: 1, y: 0 }}
-                className="bg-white p-24 rounded-[5rem] shadow-2xl border-[20px] border-red-50 text-center"
+                initial={{ scale: 0.9 }}
+                animate={{ scale: 1 }}
+                className="bg-white p-20 rounded-[4rem] shadow-2xl border-[16px] border-red-50 text-center"
               >
-                <h2 className="text-[12rem] font-black text-red-500 leading-none tracking-tighter mb-10">종료</h2>
-                <p className="text-5xl text-gray-400 font-medium">면접 준비를 모두 마쳐주시기 바랍니다.</p>
+                <h2 className="text-[12rem] font-black text-red-500 leading-none tracking-tighter mb-8">종료</h2>
+                <p className="text-4xl text-gray-400 font-medium">면접 준비를 모두 마쳐주시기 바랍니다.</p>
               </motion.div>
             </motion.div>
           )}
         </AnimatePresence>
 
         {/* Seat Map Grid - Single Row for A, B, C, D */}
-        <div className="max-w-[1900px] mx-auto">
+        <div className="min-w-[1800px] mx-auto">
           <div className="grid grid-cols-4 gap-12">
             {['A조', 'B조', 'C조', 'D조'].map((group, groupIdx) => (
               <div key={group} className="flex flex-col gap-8 relative">
@@ -338,36 +410,54 @@ export default function App() {
                 {groupIdx === 2 && (
                   <div className="absolute -left-6 top-1/2 -translate-y-1/2 -translate-x-full flex flex-col items-center text-gray-300">
                     <ArrowUp className="w-12 h-12 stroke-[3px]" />
-                    <span className="text-sm font-black whitespace-nowrap mt-2">단상 방향</span>
+                    <span className="text-xs font-black whitespace-nowrap mt-2">단상 방향</span>
                   </div>
                 )}
 
-                <div className="flex items-center justify-center py-6 bg-white rounded-3xl border border-gray-100 shadow-sm">
-                  <span className="text-4xl font-black text-gray-900">{group}</span>
+                <div className="flex items-center justify-center py-6 bg-gray-900 rounded-3xl shadow-xl">
+                  <span className="text-4xl font-black text-white tracking-widest">{group}</span>
                 </div>
                 
-                <div className="flex flex-col gap-10">
-                  {/* Top Row */}
-                  <div className="grid grid-cols-4 gap-3">
+                <div className="flex flex-col gap-8">
+                  {/* Top Row (A-D) - 1x4 Layout */}
+                  <div className="grid grid-cols-4 gap-2">
                     {['A', 'B', 'C', 'D'].map(order => (
                       <div key={order}>
-                        <SeatCard order={order} person={getInterviewee(group, order)} />
+                        <SeatCard 
+                          order={order} 
+                          person={getInterviewee(group, order)} 
+                          height={cardHeight}
+                          fontSize={cardFontSize}
+                          onNameChange={(newName) => {
+                            const p = getInterviewee(group, order);
+                            if (p) updateIntervieweeName(p.id, newName);
+                          }}
+                        />
                       </div>
                     ))}
                   </div>
 
-                  {/* Subtle Divider */}
-                  <div className="flex items-center gap-4">
-                    <div className="h-px bg-gray-200 flex-1" />
-                    <div className="w-2 h-2 rounded-full bg-gray-200" />
-                    <div className="h-px bg-gray-200 flex-1" />
+                  {/* Divider */}
+                  <div className="flex items-center gap-4 opacity-10">
+                    <div className="h-px bg-gray-900 flex-1" />
+                    <div className="w-2 h-2 rounded-full bg-gray-900" />
+                    <div className="h-px bg-gray-900 flex-1" />
                   </div>
 
-                  {/* Bottom Row */}
-                  <div className="grid grid-cols-4 gap-3">
+                  {/* Bottom Row (E-H) - 1x4 Layout */}
+                  <div className="grid grid-cols-4 gap-2">
                     {['E', 'F', 'G', 'H'].map(order => (
                       <div key={order}>
-                        <SeatCard order={order} person={getInterviewee(group, order)} />
+                        <SeatCard 
+                          order={order} 
+                          person={getInterviewee(group, order)} 
+                          height={cardHeight}
+                          fontSize={cardFontSize}
+                          onNameChange={(newName) => {
+                            const p = getInterviewee(group, order);
+                            if (p) updateIntervieweeName(p.id, newName);
+                          }}
+                        />
                       </div>
                     ))}
                   </div>
@@ -378,46 +468,47 @@ export default function App() {
         </div>
       </main>
 
-      <footer className="bg-white border-t border-gray-200 p-16">
+      {/* Footer */}
+      <footer className="bg-white border-t border-gray-200 p-12 shadow-[0_-10px_40px_rgba(0,0,0,0.03)]">
         <div className="max-w-7xl mx-auto">
-          <div className="flex items-center justify-between mb-12">
-            <div className="flex items-center gap-8">
-              <div className="bg-gray-900 p-5 rounded-3xl text-white shadow-xl">
-                <Speaker className="w-10 h-10" />
+          <div className="flex items-center justify-between mb-10">
+            <div className="flex items-center gap-6">
+              <div className="bg-gray-900 p-4 rounded-2xl text-white shadow-lg">
+                <Speaker className="w-8 h-8" />
               </div>
-              <h3 className="text-5xl font-black text-gray-900 tracking-tight">안내사항</h3>
+              <h3 className="text-4xl font-black text-gray-900 tracking-tight">안내사항</h3>
               <button
                 onClick={playAllTTS}
-                className={`ml-10 flex items-center gap-4 px-10 py-5 rounded-[2rem] font-black text-2xl transition-all ${
+                className={`ml-8 flex items-center gap-3 px-8 py-4 rounded-2xl font-black text-xl transition-all ${
                   isTtsPlaying 
                   ? 'bg-red-50 text-red-500 border border-red-100' 
                   : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
                 }`}
               >
-                {isTtsPlaying ? <VolumeX className="w-8 h-8" /> : <Volume2 className="w-8 h-8" />}
+                {isTtsPlaying ? <VolumeX className="w-7 h-7" /> : <Volume2 className="w-7 h-7" />}
                 {isTtsPlaying ? '방송 중단' : '전체 안내 방송'}
               </button>
             </div>
 
-            <div className="flex gap-5">
+            <div className="flex gap-4">
               <input
                 type="text"
                 value={newAnnouncement}
                 onChange={(e) => setNewAnnouncement(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && addAnnouncement()}
                 placeholder="안내사항 입력..."
-                className="w-[40rem] bg-gray-50 border-2 border-gray-100 rounded-[2rem] px-10 py-5 text-2xl focus:border-gray-900 focus:bg-white focus:outline-none transition-all"
+                className="w-[35rem] bg-gray-50 border-2 border-gray-100 rounded-2xl px-8 py-4 text-xl focus:border-gray-900 focus:bg-white focus:outline-none transition-all"
               />
               <button
                 onClick={addAnnouncement}
-                className="bg-gray-900 text-white p-5 rounded-[2rem] hover:bg-black transition-all shadow-2xl active:scale-95"
+                className="bg-gray-900 text-white p-4 rounded-2xl hover:bg-black transition-all shadow-lg active:scale-95"
               >
-                <Plus className="w-12 h-12" />
+                <Plus className="w-10 h-10" />
               </button>
             </div>
           </div>
 
-          <div className="flex flex-col gap-6 max-h-[30rem] overflow-y-auto pr-8 custom-scrollbar">
+          <div className="flex flex-col gap-4 max-h-[25rem] overflow-y-auto pr-6 custom-scrollbar">
             <AnimatePresence mode="popLayout">
               {announcements.map((a, idx) => (
                 <motion.div
@@ -425,19 +516,19 @@ export default function App() {
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.98 }}
-                  className="flex items-center justify-between bg-white p-10 rounded-[3rem] border border-gray-100 group hover:border-gray-300 hover:shadow-2xl transition-all"
+                  className="flex items-center justify-between bg-white p-8 rounded-[2rem] border border-gray-100 group hover:border-gray-300 hover:shadow-xl transition-all"
                 >
-                  <div className="flex items-center gap-10">
-                    <span className="flex items-center justify-center w-16 h-16 bg-gray-50 rounded-3xl text-gray-400 font-black text-4xl">
+                  <div className="flex items-center gap-8">
+                    <span className="flex items-center justify-center w-14 h-14 bg-gray-50 rounded-2xl text-gray-400 font-black text-3xl">
                       {idx + 1}
                     </span>
-                    <p className="text-4xl font-bold text-gray-800 leading-tight">{a.text}</p>
+                    <p className="text-3xl font-bold text-gray-800">{a.text}</p>
                   </div>
                   <button
                     onClick={() => deleteAnnouncement(a.id)}
-                    className="text-gray-200 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100 p-6"
+                    className="text-gray-200 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100 p-4"
                   >
-                    <Trash2 className="w-12 h-12" />
+                    <Trash2 className="w-10 h-10" />
                   </button>
                 </motion.div>
               ))}
@@ -452,27 +543,60 @@ export default function App() {
 interface SeatCardProps {
   order: string;
   person?: Interviewee;
+  height: number;
+  fontSize: number;
+  onNameChange: (newName: string) => void;
 }
 
-function SeatCard({ order, person }: SeatCardProps) {
+function SeatCard({ order, person, height, fontSize, onNameChange }: SeatCardProps) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [tempName, setTempName] = useState(person?.name || '');
+
+  useEffect(() => {
+    setTempName(person?.name || '');
+  }, [person?.name]);
+
+  const handleSubmit = () => {
+    onNameChange(tempName);
+    setIsEditing(false);
+  };
+
   return (
     <motion.div
       layout
-      className={`relative h-36 rounded-3xl border-2 transition-all flex flex-col items-center justify-center p-4 ${
+      style={{ height: `${height}px` }}
+      className={`relative rounded-xl border transition-all flex flex-col items-center justify-center p-3 ${
         person 
-        ? 'bg-white border-gray-100 shadow-sm hover:shadow-xl hover:border-[#D9E99B] hover:-translate-y-1' 
-        : 'bg-gray-50/50 border-dashed border-gray-200 opacity-40'
+        ? 'bg-white border-gray-100 shadow-sm hover:shadow-lg hover:border-gray-900 cursor-pointer' 
+        : 'bg-gray-50/30 border-dashed border-gray-100 opacity-30'
       }`}
+      onClick={() => person && !isEditing && setIsEditing(true)}
     >
-      <div className="absolute top-3 left-4 text-xs font-black text-[#8B6BAF]/40">
+      <div className="absolute top-1.5 left-2 text-[8px] font-black text-gray-300">
         {order}
       </div>
       {person ? (
-        <div className="text-5xl font-black text-[#622D8B] tracking-tighter truncate w-full text-center px-2 leading-tight">
-          {person.name}
-        </div>
+        isEditing ? (
+          <input
+            autoFocus
+            value={tempName}
+            onChange={(e) => setTempName(e.target.value)}
+            onBlur={handleSubmit}
+            onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
+            className="w-full bg-gray-50 border-none text-center font-black focus:ring-0 p-0"
+            style={{ fontSize: `${fontSize}px` }}
+            onClick={(e) => e.stopPropagation()}
+          />
+        ) : (
+          <div 
+            className="font-black text-gray-900 tracking-tighter truncate w-full text-center px-1 leading-tight"
+            style={{ fontSize: `${fontSize}px` }}
+          >
+            {person.name}
+          </div>
+        )
       ) : (
-        <div className="text-gray-200 font-black text-sm tracking-widest">EMPTY</div>
+        <div className="text-gray-200 font-black text-[8px] tracking-widest uppercase">Empty</div>
       )}
     </motion.div>
   );
