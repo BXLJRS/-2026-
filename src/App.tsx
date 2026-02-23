@@ -111,6 +111,7 @@ export default function App() {
   const [selectedTime, setSelectedTime] = useState('09:20');
   const [stopwatchInput, setStopwatchInput] = useState('');
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const [isRunning, setIsRunning] = useState(false);
   const [endTime, setEndTime] = useState<Date | null>(null);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [newAnnouncement, setNewAnnouncement] = useState('');
@@ -144,8 +145,9 @@ export default function App() {
   }, [interviewees]);
 
   useEffect(() => {
-    if (timeLeft === null || timeLeft <= 0) {
+    if (timeLeft === null || timeLeft <= 0 || !isRunning) {
       if (timeLeft === 0) {
+        setIsRunning(false);
         setShowFinished(true);
         const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
         audio.play().catch(() => {});
@@ -160,16 +162,37 @@ export default function App() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [timeLeft]);
+  }, [timeLeft, isRunning]);
 
   const startStopwatch = () => {
-    const mins = parseInt(stopwatchInput);
-    if (isNaN(mins) || mins <= 0) return;
-    setTimeLeft(mins * 60);
-    const end = new Date();
-    end.setMinutes(end.getMinutes() + mins);
-    setEndTime(end);
+    if (timeLeft !== null && timeLeft > 0) {
+      setIsRunning(true);
+      // Recalculate end time based on current time + remaining seconds
+      const end = new Date();
+      end.setSeconds(end.getSeconds() + timeLeft);
+      setEndTime(end);
+    } else {
+      const mins = parseInt(stopwatchInput);
+      if (isNaN(mins) || mins <= 0) return;
+      setTimeLeft(mins * 60);
+      setIsRunning(true);
+      const end = new Date();
+      end.setMinutes(end.getMinutes() + mins);
+      setEndTime(end);
+    }
     setShowFinished(false);
+  };
+
+  const pauseStopwatch = () => {
+    setIsRunning(false);
+    setEndTime(null);
+  };
+
+  const resetStopwatch = () => {
+    setIsRunning(false);
+    setTimeLeft(null);
+    setEndTime(null);
+    setStopwatchInput('');
   };
 
   const formatTime = (seconds: number) => {
@@ -207,6 +230,17 @@ export default function App() {
 
   const deleteAnnouncement = (id: string) => {
     setAnnouncements(announcements.filter(a => a.id !== id));
+  };
+
+  const playSingleTTS = (text: string) => {
+    window.speechSynthesis.cancel();
+    setIsTtsPlaying(true);
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'ko-KR';
+    utterance.rate = 0.9;
+    utterance.onend = () => setIsTtsPlaying(false);
+    utterance.onerror = () => setIsTtsPlaying(false);
+    window.speechSynthesis.speak(utterance);
   };
 
   const playAllTTS = () => {
@@ -323,11 +357,26 @@ export default function App() {
                   onChange={(e) => setStopwatchInput(e.target.value)}
                   className="w-24 bg-white border border-gray-200 rounded-2xl px-4 py-3 text-2xl font-bold focus:outline-none focus:ring-2 focus:ring-gray-900 transition-all"
                 />
+                {!isRunning ? (
+                  <button
+                    onClick={startStopwatch}
+                    className="flex-1 bg-gray-900 text-white font-bold text-xl px-6 py-3 rounded-2xl hover:bg-black transition-all active:scale-95 shadow-lg"
+                  >
+                    {timeLeft !== null ? '재개' : '시작'}
+                  </button>
+                ) : (
+                  <button
+                    onClick={pauseStopwatch}
+                    className="flex-1 bg-orange-500 text-white font-bold text-xl px-6 py-3 rounded-2xl hover:bg-orange-600 transition-all active:scale-95 shadow-lg"
+                  >
+                    일시정지
+                  </button>
+                )}
                 <button
-                  onClick={startStopwatch}
-                  className="flex-1 bg-gray-900 text-white font-bold text-xl px-6 py-3 rounded-2xl hover:bg-black transition-all active:scale-95 shadow-lg"
+                  onClick={resetStopwatch}
+                  className="bg-gray-200 text-gray-600 font-bold text-xl px-6 py-3 rounded-2xl hover:bg-gray-300 transition-all active:scale-95 shadow-lg"
                 >
-                  시작
+                  리셋
                 </button>
               </div>
               <div className="bg-white px-8 py-5 rounded-3xl text-center border border-gray-100 shadow-sm">
@@ -342,67 +391,67 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 p-12 relative overflow-x-auto">
-        {/* Layout Customization Controls */}
-        <div className="max-w-7xl mx-auto mb-10 bg-white p-6 rounded-3xl border border-gray-100 shadow-sm flex items-center gap-12">
-          <div className="flex items-center gap-4 flex-1">
-            <span className="text-sm font-black text-gray-400 uppercase tracking-widest whitespace-nowrap">테이블 높이</span>
-            <input 
-              type="range" 
-              min="60" 
-              max="200" 
-              value={cardHeight} 
-              onChange={(e) => setCardHeight(parseInt(e.target.value))}
-              className="flex-1 h-2 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-gray-900"
-            />
-            <span className="text-lg font-mono font-bold text-gray-900 w-12">{cardHeight}px</span>
-          </div>
-          <div className="w-px h-8 bg-gray-100" />
-          <div className="flex items-center gap-4 flex-1">
-            <span className="text-sm font-black text-gray-400 uppercase tracking-widest whitespace-nowrap">글씨 크기</span>
-            <input 
-              type="range" 
-              min="12" 
-              max="64" 
-              value={cardFontSize} 
-              onChange={(e) => setCardFontSize(parseInt(e.target.value))}
-              className="flex-1 h-2 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-gray-900"
-            />
-            <span className="text-lg font-mono font-bold text-gray-900 w-12">{cardFontSize}px</span>
-          </div>
-          <button 
-            onClick={() => {
-              setCardHeight(100);
-              setCardFontSize(24);
-            }}
-            className="text-xs font-black text-gray-400 hover:text-gray-900 transition-colors uppercase tracking-widest"
-          >
-            초기화
-          </button>
-        </div>
-
-        <AnimatePresence>
-          {showFinished && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 z-50 flex items-center justify-center bg-white/95 backdrop-blur-md"
+      <main className="flex-1 p-12 relative overflow-y-auto custom-scrollbar">
+        <div className="max-w-[1900px] mx-auto flex flex-col gap-16">
+          {/* Layout Customization Controls */}
+          <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm flex items-center gap-12">
+            <div className="flex items-center gap-4 flex-1">
+              <span className="text-sm font-black text-gray-400 uppercase tracking-widest whitespace-nowrap">테이블 높이</span>
+              <input 
+                type="range" 
+                min="60" 
+                max="200" 
+                value={cardHeight} 
+                onChange={(e) => setCardHeight(parseInt(e.target.value))}
+                className="flex-1 h-2 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-gray-900"
+              />
+              <span className="text-lg font-mono font-bold text-gray-900 w-12">{cardHeight}px</span>
+            </div>
+            <div className="w-px h-8 bg-gray-100" />
+            <div className="flex items-center gap-4 flex-1">
+              <span className="text-sm font-black text-gray-400 uppercase tracking-widest whitespace-nowrap">글씨 크기</span>
+              <input 
+                type="range" 
+                min="12" 
+                max="64" 
+                value={cardFontSize} 
+                onChange={(e) => setCardFontSize(parseInt(e.target.value))}
+                className="flex-1 h-2 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-gray-900"
+              />
+              <span className="text-lg font-mono font-bold text-gray-900 w-12">{cardFontSize}px</span>
+            </div>
+            <button 
+              onClick={() => {
+                setCardHeight(100);
+                setCardFontSize(24);
+              }}
+              className="text-xs font-black text-gray-400 hover:text-gray-900 transition-colors uppercase tracking-widest"
             >
-              <motion.div
-                initial={{ scale: 0.9 }}
-                animate={{ scale: 1 }}
-                className="bg-white p-20 rounded-[4rem] shadow-2xl border-[16px] border-red-50 text-center"
-              >
-                <h2 className="text-[12rem] font-black text-red-500 leading-none tracking-tighter mb-8">종료</h2>
-                <p className="text-4xl text-gray-400 font-medium">면접 준비를 모두 마쳐주시기 바랍니다.</p>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              초기화
+            </button>
+          </div>
 
-        {/* Seat Map Grid - Single Row for A, B, C, D */}
-        <div className="min-w-[1800px] mx-auto">
+          <AnimatePresence>
+            {showFinished && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-white/95 backdrop-blur-md"
+              >
+                <motion.div
+                  initial={{ scale: 0.9 }}
+                  animate={{ scale: 1 }}
+                  className="bg-white p-20 rounded-[4rem] shadow-2xl border-[16px] border-red-50 text-center"
+                >
+                  <h2 className="text-[12rem] font-black text-red-500 leading-none tracking-tighter mb-8">종료</h2>
+                  <p className="text-4xl text-gray-400 font-medium">면접 준비를 모두 마쳐주시기 바랍니다.</p>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Seat Map Grid - Single Row for A, B, C, D */}
           <div className="grid grid-cols-4 gap-12">
             {['A조', 'B조', 'C조', 'D조'].map((group, groupIdx) => (
               <div key={group} className="flex flex-col gap-8 relative">
@@ -465,77 +514,102 @@ export default function App() {
               </div>
             ))}
           </div>
+
+          {/* Announcements Section - Now inside the scrollable flow */}
+          <section className="mt-12 bg-white border border-gray-100 p-12 rounded-[3rem] shadow-sm">
+            <div className="flex items-center justify-between mb-10">
+              <div className="flex items-center gap-6">
+                <div className="bg-gray-900 p-4 rounded-2xl text-white shadow-lg">
+                  <Speaker className="w-8 h-8" />
+                </div>
+                <h3 className="text-4xl font-black text-gray-900 tracking-tight">안내사항</h3>
+                <div className="flex gap-2 ml-8">
+                  <button
+                    onClick={playAllTTS}
+                    className={`flex items-center gap-3 px-8 py-4 rounded-2xl font-black text-xl transition-all ${
+                      isTtsPlaying 
+                      ? 'bg-red-50 text-red-500 border border-red-100' 
+                      : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
+                    }`}
+                  >
+                    {isTtsPlaying ? <VolumeX className="w-7 h-7" /> : <Volume2 className="w-7 h-7" />}
+                    {isTtsPlaying ? '방송 중단' : '전체 안내 방송'}
+                  </button>
+                  {isTtsPlaying && (
+                    <button
+                      onClick={() => {
+                        window.speechSynthesis.cancel();
+                        setIsTtsPlaying(false);
+                      }}
+                      className="bg-red-500 text-white px-6 py-4 rounded-2xl font-black text-xl hover:bg-red-600 transition-all"
+                    >
+                      강제 중지
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex gap-4">
+                <input
+                  type="text"
+                  value={newAnnouncement}
+                  onChange={(e) => setNewAnnouncement(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && addAnnouncement()}
+                  placeholder="안내사항 입력..."
+                  className="w-[35rem] bg-gray-50 border-2 border-gray-100 rounded-2xl px-8 py-4 text-xl focus:border-gray-900 focus:bg-white focus:outline-none transition-all"
+                />
+                <button
+                  onClick={addAnnouncement}
+                  className="bg-gray-900 text-white p-4 rounded-2xl hover:bg-black transition-all shadow-lg active:scale-95"
+                >
+                  <Plus className="w-10 h-10" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-4">
+              <AnimatePresence mode="popLayout">
+                {announcements.map((a, idx) => (
+                  <motion.div
+                    key={a.id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                    className="flex items-center justify-between bg-gray-50 p-8 rounded-[2rem] border border-gray-100 group hover:border-gray-300 hover:shadow-xl transition-all"
+                  >
+                    <div className="flex items-center gap-8 flex-1">
+                      <span className="flex items-center justify-center w-14 h-14 bg-white rounded-2xl text-gray-400 font-black text-3xl shadow-sm">
+                        {idx + 1}
+                      </span>
+                      <p className="text-3xl font-bold text-gray-800">{a.text}</p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <button
+                        onClick={() => playSingleTTS(a.text)}
+                        className="p-4 bg-white rounded-2xl text-gray-400 hover:text-gray-900 hover:shadow-md transition-all"
+                        title="개별 방송"
+                      >
+                        <Volume2 className="w-8 h-8" />
+                      </button>
+                      <button
+                        onClick={() => deleteAnnouncement(a.id)}
+                        className="text-gray-200 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100 p-4"
+                      >
+                        <Trash2 className="w-10 h-10" />
+                      </button>
+                    </div>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+              {announcements.length === 0 && (
+                <div className="text-center py-20 text-gray-300 italic text-2xl">
+                  등록된 안내사항이 없습니다.
+                </div>
+              )}
+            </div>
+          </section>
         </div>
       </main>
-
-      {/* Footer */}
-      <footer className="bg-white border-t border-gray-200 p-12 shadow-[0_-10px_40px_rgba(0,0,0,0.03)]">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-center justify-between mb-10">
-            <div className="flex items-center gap-6">
-              <div className="bg-gray-900 p-4 rounded-2xl text-white shadow-lg">
-                <Speaker className="w-8 h-8" />
-              </div>
-              <h3 className="text-4xl font-black text-gray-900 tracking-tight">안내사항</h3>
-              <button
-                onClick={playAllTTS}
-                className={`ml-8 flex items-center gap-3 px-8 py-4 rounded-2xl font-black text-xl transition-all ${
-                  isTtsPlaying 
-                  ? 'bg-red-50 text-red-500 border border-red-100' 
-                  : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
-                }`}
-              >
-                {isTtsPlaying ? <VolumeX className="w-7 h-7" /> : <Volume2 className="w-7 h-7" />}
-                {isTtsPlaying ? '방송 중단' : '전체 안내 방송'}
-              </button>
-            </div>
-
-            <div className="flex gap-4">
-              <input
-                type="text"
-                value={newAnnouncement}
-                onChange={(e) => setNewAnnouncement(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && addAnnouncement()}
-                placeholder="안내사항 입력..."
-                className="w-[35rem] bg-gray-50 border-2 border-gray-100 rounded-2xl px-8 py-4 text-xl focus:border-gray-900 focus:bg-white focus:outline-none transition-all"
-              />
-              <button
-                onClick={addAnnouncement}
-                className="bg-gray-900 text-white p-4 rounded-2xl hover:bg-black transition-all shadow-lg active:scale-95"
-              >
-                <Plus className="w-10 h-10" />
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-4 max-h-[25rem] overflow-y-auto pr-6 custom-scrollbar">
-            <AnimatePresence mode="popLayout">
-              {announcements.map((a, idx) => (
-                <motion.div
-                  key={a.id}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  className="flex items-center justify-between bg-white p-8 rounded-[2rem] border border-gray-100 group hover:border-gray-300 hover:shadow-xl transition-all"
-                >
-                  <div className="flex items-center gap-8">
-                    <span className="flex items-center justify-center w-14 h-14 bg-gray-50 rounded-2xl text-gray-400 font-black text-3xl">
-                      {idx + 1}
-                    </span>
-                    <p className="text-3xl font-bold text-gray-800">{a.text}</p>
-                  </div>
-                  <button
-                    onClick={() => deleteAnnouncement(a.id)}
-                    className="text-gray-200 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100 p-4"
-                  >
-                    <Trash2 className="w-10 h-10" />
-                  </button>
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }
